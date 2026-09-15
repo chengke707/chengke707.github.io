@@ -250,6 +250,71 @@
             .brand { font-size: 18px; }
             .idx { left: 16px; } .kicker { right: 16px; }
         }
+
+        /* ========== 简历弹窗（modal + iframe 画中画） ========== */
+        .resume-modal {
+            display: none;
+            position: fixed; inset: 0; z-index: 9999;
+            background: rgba(2, 8, 20, .82);
+            backdrop-filter: blur(6px);
+            -webkit-backdrop-filter: blur(6px);
+            opacity: 0;
+            transition: opacity .28s ease;
+        }
+        .resume-modal.open { display: flex; }
+        .resume-modal.show { opacity: 1; }
+        .resume-dialog {
+            position: relative;
+            width: min(920px, 92vw);
+            height: min(92vh, 1100px);
+            margin: auto;
+            display: flex; flex-direction: column;
+            background: #0b1526;
+            border: 1px solid rgba(255,255,255,.14);
+            border-radius: 14px;
+            box-shadow: 0 30px 90px rgba(0,0,0,.65);
+            overflow: hidden;
+            transform: translateY(24px) scale(.97);
+            transition: transform .28s ease;
+        }
+        .resume-modal.show .resume-dialog { transform: translateY(0) scale(1); }
+        .resume-bar {
+            display: flex; align-items: center; gap: 10px;
+            padding: 10px 14px;
+            background: rgba(255,255,255,.05);
+            border-bottom: 1px solid rgba(255,255,255,.1);
+            flex: 0 0 auto;
+        }
+        .resume-bar .title {
+            font-size: 14px; font-weight: 700; letter-spacing: 1px; color: #eaf4ff;
+        }
+        .resume-bar .spacer { flex: 1; }
+        .resume-bar a, .resume-bar button {
+            font-family: var(--sans);
+            font-size: 12.5px; letter-spacing: 1px;
+            color: #d5eaff; text-decoration: none;
+            background: rgba(255,255,255,.08);
+            border: 1px solid rgba(255,255,255,.16);
+            border-radius: 8px; padding: 6px 12px;
+            cursor: pointer; transition: background .2s;
+        }
+        .resume-bar a:hover, .resume-bar button:hover { background: rgba(255,255,255,.18); }
+        .resume-bar .close:hover { background: rgba(255,90,90,.35); }
+        .resume-frame-wrap { flex: 1; min-height: 0; background: #fff; }
+        .resume-frame-wrap iframe {
+            width: 100%; height: 100%; border: 0; display: block;
+        }
+        .resume-fallback {
+            display: none;
+            height: 100%;
+            flex-direction: column; align-items: center; justify-content: center;
+            gap: 14px; text-align: center; padding: 30px;
+            color: rgba(255,255,255,.85);
+        }
+        .resume-fallback .big { font-size: 40px; }
+        .resume-fallback a {
+            color: #8fe8e0; text-decoration: underline; font-size: 15px;
+        }
     </style>
 </head>
 <body>
@@ -505,12 +570,12 @@
                     <p>github.com/chengke707</p>
                     <span class="go">查看主页 ↗</span>
                 </a>
-                <a class="card" href="https://chengke707.github.io/langjianer/" target="_blank" rel="noopener">
+                <a class="card" href="resume.pdf" id="resume-card">
                     <span class="ico">📄</span>
                     <h3>完整简历</h3>
-                    <div class="meta">Portfolio</div>
-                    <p>chengke707.github.io/langjianer</p>
-                    <span class="go">前往查看 ↗</span>
+                    <div class="meta">Resume</div>
+                    <p>程柯 · 个人简历.pdf</p>
+                    <span class="go">弹窗预览 ↗</span>
                 </a>
                 <div class="card">
                     <span class="ico">🌊</span>
@@ -524,6 +589,27 @@
         <span class="kicker">© 2026 程柯</span>
         <button class="scroll-btn up" aria-label="回到顶部"><span class="chevron"></span></button>
     </section>
+
+    <!-- ======== 简历预览弹窗 ======== -->
+    <div class="resume-modal" id="resume-modal" role="dialog" aria-modal="true" aria-label="简历预览">
+        <div class="resume-dialog">
+            <div class="resume-bar">
+                <span class="title">📄 程柯 · 个人简历</span>
+                <span class="spacer"></span>
+                <a href="resume.pdf" target="_blank" rel="noopener" title="在新窗口打开">新窗口打开</a>
+                <a href="resume.pdf" download="程柯-个人简历.pdf" title="下载 PDF">下载</a>
+                <button class="close" id="resume-close" aria-label="关闭预览">✕ 关闭</button>
+            </div>
+            <div class="resume-frame-wrap">
+                <iframe id="resume-frame" src="about:blank" title="简历 PDF 预览"></iframe>
+                <div class="resume-fallback" id="resume-fallback">
+                    <div class="big">📑</div>
+                    <div>当前浏览器无法在弹窗内直接预览 PDF（部分手机浏览器有此限制）。</div>
+                    <a href="resume.pdf" target="_blank" rel="noopener">点这里在新窗口打开简历 ↗</a>
+                </div>
+            </div>
+        </div>
+    </div>
 
     <script>
         $(document).ready(function() {
@@ -618,6 +704,44 @@
                 } else {
                     fallback();
                 }
+            });
+            /* ===== 6. 简历弹窗（modal + iframe 画中画） ===== */
+            var $modal = $('#resume-modal');
+            var $frame = $('#resume-frame');
+            var loaded = false;               /* 首次打开才加载 PDF，避免拖慢首屏 */
+
+            function openResume() {
+                $modal.addClass('open');
+                /* 触发过渡动画 */
+                requestAnimationFrame(function() { $modal.addClass('show'); });
+                /* 手机端浏览器大多不支持 iframe 内嵌 PDF，直接走降级方案 */
+                var isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+                if (isMobile) {
+                    $frame.hide();
+                    $('#resume-fallback').css('display', 'flex');
+                    return;
+                }
+                if (!loaded) {
+                    $frame.attr('src', 'resume.pdf');
+                    loaded = true;
+                }
+            }
+
+            function closeResume() {
+                $modal.removeClass('show');
+                setTimeout(function() { $modal.removeClass('open'); }, 280);
+            }
+
+            $('#resume-card').on('click', function(e) {
+                e.preventDefault();           /* 拦截跳转，改为弹窗预览 */
+                openResume();
+            });
+            $('#resume-close').on('click', closeResume);
+            $modal.on('click', function(e) {
+                if (!$(e.target).closest('.resume-dialog').length) closeResume();
+            });
+            $(document).on('keydown', function(e) {
+                if (e.key === 'Escape' && $modal.hasClass('open')) closeResume();
             });
         });
     </script>
